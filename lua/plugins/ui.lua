@@ -8,8 +8,47 @@ return {
     lazy = false,
     config = function()
       require('rose-pine').setup({
+        variant = 'auto', -- auto, main, moon, or dawn
+        dark_variant = 'main',
+        styles = {
+          bold = true,
+          italic = true,
+          transparency = false,
+        },
         highlight_groups = {
           WinSeparator = { fg = 'love' },
+          -- Better treesitter highlights
+          ['@variable'] = { fg = 'text' },
+          ['@variable.builtin'] = { fg = 'love' },
+          ['@variable.parameter'] = { fg = 'iris', italic = true },
+          ['@constant'] = { fg = 'gold' },
+          ['@constant.builtin'] = { fg = 'love' },
+          ['@function'] = { fg = 'rose' },
+          ['@function.builtin'] = { fg = 'love' },
+          ['@function.method'] = { fg = 'rose' },
+          ['@keyword'] = { fg = 'pine' },
+          ['@keyword.function'] = { fg = 'pine' },
+          ['@keyword.return'] = { fg = 'pine' },
+          ['@keyword.operator'] = { fg = 'subtle' },
+          ['@string'] = { fg = 'gold' },
+          ['@type'] = { fg = 'foam' },
+          ['@type.builtin'] = { fg = 'foam' },
+          ['@property'] = { fg = 'iris' },
+          ['@field'] = { fg = 'foam' },
+          ['@parameter'] = { fg = 'iris', italic = true },
+          ['@punctuation.bracket'] = { fg = 'muted' },
+          ['@punctuation.delimiter'] = { fg = 'muted' },
+          ['@operator'] = { fg = 'subtle' },
+          ['@comment'] = { fg = 'muted', italic = true },
+          ['@tag'] = { fg = 'foam' },
+          ['@tag.attribute'] = { fg = 'iris' },
+          ['@tag.delimiter'] = { fg = 'muted' },
+          -- Jinja2 template highlighting
+          jinjaDelimiter = { fg = 'love', bold = true },
+          jinjaVariable = { fg = 'iris' },
+          jinjaVarContent = { fg = 'iris' },
+          jinjaStatement = { fg = 'pine' },
+          jinjaComment = { fg = 'muted', italic = true },
         },
       })
       vim.cmd.colorscheme('rose-pine')

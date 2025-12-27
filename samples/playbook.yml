@@ -1,0 +1,169 @@
+---
+# Ansible Playbook Sample - Web Server Deployment
+- name: Deploy web application
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  vars:
+    app_name: myapp
+    app_port: 3000
+    deploy_dir: /opt/apps/{{ app_name }}
+    nginx_conf_dir: /etc/nginx/sites-available
+    packages:
+      - nginx
+      - nodejs
+      - npm
+      - certbot
+
+  vars_files:
+    - vars/secrets.yml
+    - vars/{{ env }}.yml
+
+  handlers:
+    - name: Restart nginx
+      ansible.builtin.service:
+        name: nginx
+        state: restarted
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+  pre_tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+  tasks:
+    - name: Install required packages
+      ansible.builtin.apt:
+        name: "{{ packages }}"
+        state: present
+      tags:
+        - packages
+        - setup
+
+    - name: Create application directory
+      ansible.builtin.file:
+        path: "{{ deploy_dir }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+
+    - name: Clone application repository
+      ansible.builtin.git:
+        repo: "https://github.com/example/{{ app_name }}.git"
+        dest: "{{ deploy_dir }}"
+        version: "{{ app_version | default('main') }}"
+        force: true
+      register: git_result
+      changed_when: git_result.changed
+
+    - name: Install Node.js dependencies
+      community.general.npm:
+        path: "{{ deploy_dir }}"
+        state: present
+      when: git_result.changed
+
+    - name: Build application
+      ansible.builtin.command:
+        cmd: npm run build
+        chdir: "{{ deploy_dir }}"
+      when: git_result.changed
+      changed_when: true
+
+    - name: Create systemd service file
+      ansible.builtin.template:
+        src: templates/app.service.j2
+        dest: /etc/systemd/system/{{ app_name }}.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify:
+        - Reload systemd
+
+    - name: Configure nginx virtual host
+      ansible.builtin.template:
+        src: templates/nginx.conf.j2
+        dest: "{{ nginx_conf_dir }}/{{ app_name }}"
+        owner: root
+        group: root
+        mode: '0644'
+      notify:
+        - Restart nginx
+
+    - name: Enable nginx site
+      ansible.builtin.file:
+        src: "{{ nginx_conf_dir }}/{{ app_name }}"
+        dest: /etc/nginx/sites-enabled/{{ app_name }}
+        state: link
+      notify:
+        - Restart nginx
+
+    - name: Ensure application service is running
+      ansible.builtin.service:
+        name: "{{ app_name }}"
+        state: started
+        enabled: true
+
+    - name: Wait for application to be available
+      ansible.builtin.uri:
+        url: "http://localhost:{{ app_port }}/health"
+        status_code: 200
+      register: health_check
+      until: health_check.status == 200
+      retries: 10
+      delay: 5
+
+    - name: Display deployment summary
+      ansible.builtin.debug:
+        msg: |
+          Deployment completed successfully!
+          Application: {{ app_name }}
+          Version: {{ app_version | default('main') }}
+          URL: https://{{ ansible_fqdn }}
+
+  post_tasks:
+    - name: Send notification
+      ansible.builtin.uri:
+        url: "{{ slack_webhook_url }}"
+        method: POST
+        body_format: json
+        body:
+          text: "Deployed {{ app_name }} to {{ inventory_hostname }}"
+      when: slack_webhook_url is defined
+      delegate_to: localhost
+      run_once: true
+
+- name: Configure database server
+  hosts: databases
+  become: true
+
+  tasks:
+    - name: Install PostgreSQL
+      ansible.builtin.apt:
+        name:
+          - postgresql
+          - postgresql-contrib
+          - python3-psycopg2
+        state: present
+
+    - name: Create application database
+      community.postgresql.postgresql_db:
+        name: "{{ db_name }}"
+        state: present
+      become_user: postgres
+
+    - name: Create database user
+      community.postgresql.postgresql_user:
+        name: "{{ db_user }}"
+        password: "{{ db_password }}"
+        db: "{{ db_name }}"
+        priv: ALL
+        state: present
+      become_user: postgres
+      no_log: true

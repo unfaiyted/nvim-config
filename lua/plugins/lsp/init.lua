@@ -1,4 +1,6 @@
--- LSP Configuration using Neovim 0.11 APIs
+-- LSP Configuration using Neovim 0.11+ native APIs
+-- See: https://github.com/mason-org/mason-lspconfig.nvim
+-- See: https://neovim.io/doc/user/lsp.html
 return {
   -- Lazydev for Neovim Lua development
   {
@@ -13,27 +15,122 @@ return {
 
   -- Mason for LSP server management
   {
-    'williamboman/mason.nvim',
+    'mason-org/mason.nvim',
     cmd = 'Mason',
     build = ':MasonUpdate',
     opts = {},
   },
 
-  -- Mason-lspconfig bridge
+  -- Mason-lspconfig bridge (v2 - uses vim.lsp.config/enable)
   {
-    'williamboman/mason-lspconfig.nvim',
-    event = { 'BufReadPre', 'BufNewFile' },
+    'mason-org/mason-lspconfig.nvim',
+    lazy = false,
     dependencies = {
-      'williamboman/mason.nvim',
+      'mason-org/mason.nvim',
       'neovim/nvim-lspconfig',
     },
+    opts = {
+      ensure_installed = {
+        'lua_ls',
+        'vtsls',
+        'gopls',
+        'svelte',
+        'cssls',
+        'terraformls',
+        'ansiblels',
+        'docker_compose_language_service',
+        'dockerls',
+      },
+      -- Automatically enable installed servers
+      automatic_enable = true,
+    },
+  },
+
+  -- nvim-lspconfig (provides server configurations)
+  {
+    'neovim/nvim-lspconfig',
+    lazy = false,
     config = function()
-      local servers = require('lsp.servers')
       local lsp_keymaps = require('lsp.keymaps')
 
-      require('mason-lspconfig').setup({
-        ensure_installed = vim.tbl_keys(servers),
-        automatic_installation = true,
+      -- Get blink.cmp capabilities
+      local has_blink, blink = pcall(require, 'blink.cmp')
+      local capabilities = has_blink and blink.get_lsp_capabilities() or {}
+
+      -- Configure LSP servers using vim.lsp.config (Neovim 0.11+)
+      vim.lsp.config('lua_ls', {
+        capabilities = capabilities,
+        settings = {
+          Lua = {
+            completion = { callSnippet = 'Replace' },
+            diagnostics = { globals = { 'vim' } },
+          },
+        },
+      })
+
+      vim.lsp.config('vtsls', {
+        capabilities = capabilities,
+        settings = {
+          autoUseWorkspaceTsdk = true,
+          typescript = {
+            preferences = { includeCompletionsForImportStatements = true },
+            inlayHints = {
+              parameterNames = { enabled = 'all' },
+              variableTypes = { enabled = true },
+              functionLikeReturnTypes = { enabled = true },
+            },
+          },
+        },
+      })
+
+      vim.lsp.config('gopls', { capabilities = capabilities })
+      vim.lsp.config('svelte', { capabilities = capabilities })
+      vim.lsp.config('terraformls', { capabilities = capabilities })
+      vim.lsp.config('ansiblels', {
+        capabilities = capabilities,
+        filetypes = { 'yaml.ansible', 'ansible' },
+        root_markers = {
+          'ansible.cfg',
+          '.ansible-lint',
+          'playbooks/',
+          'roles/',
+        },
+        settings = {
+          ansible = {
+            ansible = {
+              useFullyQualifiedCollectionNames = true,
+            },
+            validation = {
+              enabled = false, -- Disable validation (requires ansible)
+              lint = { enabled = false },
+            },
+            executionEnvironment = {
+              enabled = false,
+            },
+          },
+        },
+      })
+
+      vim.lsp.config('cssls', {
+        capabilities = capabilities,
+        settings = {
+          css = { validate = true },
+          scss = { validate = true },
+        },
+      })
+
+      -- Docker Compose LSP (install via: npm i -g @microsoft/compose-language-service)
+      vim.lsp.config('docker_compose_language_service', {
+        capabilities = capabilities,
+        cmd = { 'docker-compose-langserver', '--stdio' },
+        filetypes = { 'yaml.docker-compose' },
+        root_markers = { 'docker-compose.yaml', 'docker-compose.yml', 'compose.yaml', 'compose.yml' },
+        single_file_support = true,
+      })
+
+      -- Docker LSP for Dockerfiles
+      vim.lsp.config('dockerls', {
+        capabilities = capabilities,
       })
 
       -- Diagnostic configuration
@@ -49,10 +146,7 @@ return {
             [vim.diagnostic.severity.HINT] = '󰌶 ',
           },
         } or {},
-        virtual_text = {
-          source = 'if_many',
-          spacing = 2,
-        },
+        virtual_text = { source = 'if_many', spacing = 2 },
       })
 
       -- LspAttach autocmd for keymaps and features
@@ -75,42 +169,7 @@ return {
               group = highlight_augroup,
               callback = vim.lsp.buf.clear_references,
             })
-            vim.api.nvim_create_autocmd('LspDetach', {
-              group = vim.api.nvim_create_augroup('lsp-detach', { clear = true }),
-              callback = function(event2)
-                vim.lsp.buf.clear_references()
-                vim.api.nvim_clear_autocmds({ group = 'lsp-highlight', buffer = event2.buf })
-              end,
-            })
           end
-
-          -- Svelte-specific handling
-          if client and client.name == 'svelte' then
-            vim.api.nvim_create_autocmd('BufWritePost', {
-              pattern = { '*.js', '*.ts' },
-              group = vim.api.nvim_create_augroup('svelte_ondidchangetsorjsfile', { clear = true }),
-              callback = function(ctx)
-                client:notify('$/onDidChangeTsOrJsFile', { uri = ctx.match })
-              end,
-            })
-          end
-        end,
-      })
-
-      -- Setup each server using lspconfig (compatible with mason-lspconfig)
-      local lspconfig = require('lspconfig')
-      local blink_capabilities = require('blink.cmp').get_lsp_capabilities()
-
-      require('mason-lspconfig').setup_handlers({
-        function(server_name)
-          local server_config = servers[server_name] or {}
-          server_config.capabilities = vim.tbl_deep_extend(
-            'force',
-            {},
-            blink_capabilities,
-            server_config.capabilities or {}
-          )
-          lspconfig[server_name].setup(server_config)
         end,
       })
     end,

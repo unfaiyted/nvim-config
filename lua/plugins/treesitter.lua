@@ -1,15 +1,14 @@
--- Treesitter configuration
+-- Treesitter configuration (Neovim 0.11+ / nvim-treesitter 1.0+)
+-- See: https://github.com/nvim-treesitter/nvim-treesitter
 return {
   {
     'nvim-treesitter/nvim-treesitter',
-    event = { 'BufReadPost', 'BufNewFile' },
+    branch = 'main',
+    lazy = false,
     build = ':TSUpdate',
-    main = 'nvim-treesitter.configs',
-    dependencies = {
-      'nvim-treesitter/nvim-treesitter-textobjects',
-    },
-    opts = {
-      ensure_installed = {
+    config = function()
+      -- Parsers to install
+      local parsers = {
         'lua', 'luadoc', 'vim', 'vimdoc',
         'markdown', 'markdown_inline',
         'typescript', 'javascript', 'tsx', 'svelte', 'vue',
@@ -18,77 +17,55 @@ return {
         'python', 'bash', 'terraform', 'hcl',
         'dockerfile', 'docker_compose', 'jinja',
         'diff', 'regex', 'query', 'http',
-        'c', 'latex', 'typst', 'norg',
-      },
-      auto_install = true,
-      highlight = {
-        enable = true,
-        additional_vim_regex_highlighting = { 'ruby' },
-      },
-      indent = { enable = true, disable = { 'ruby' } },
-      incremental_selection = {
-        enable = true,
-        keymaps = {
-          init_selection = '<C-space>',
-          node_incremental = '<C-space>',
-          scope_incremental = '<nop>',
-          node_decremental = '<bs>',
-        },
-      },
-      textobjects = {
-        select = {
-          enable = true,
-          lookahead = true,
-          keymaps = {
-            ['af'] = '@function.outer',
-            ['if'] = '@function.inner',
-            ['ac'] = '@class.outer',
-            ['ic'] = '@class.inner',
-            ['aa'] = '@parameter.outer',
-            ['ia'] = '@parameter.inner',
-            ['ii'] = '@conditional.inner',
-            ['ai'] = '@conditional.outer',
-            ['il'] = '@loop.inner',
-            ['al'] = '@loop.outer',
-            ['at'] = '@comment.outer',
-          },
-        },
-        move = {
-          enable = true,
-          set_jumps = true,
-          goto_next_start = {
-            [']f'] = '@function.outer',
-            [']]'] = { query = '@class.outer', desc = 'Next class start' },
-          },
-          goto_next_end = {
-            [']F'] = '@function.outer',
-            [']C'] = '@class.outer',
-          },
-          goto_previous_start = {
-            ['[f'] = '@function.outer',
-            ['[['] = '@class.outer',
-          },
-          goto_previous_end = {
-            ['[F'] = '@function.outer',
-            ['[]'] = '@class.outer',
-          },
-        },
-      },
-    },
+      }
+
+      -- Install parsers asynchronously
+      local ts = require('nvim-treesitter')
+      vim.schedule(function()
+        ts.install(parsers)
+      end)
+
+      -- Enable treesitter highlighting for all buffers
+      vim.api.nvim_create_autocmd('FileType', {
+        group = vim.api.nvim_create_augroup('treesitter-start', { clear = true }),
+        callback = function(args)
+          local buf = args.buf
+          local ft = vim.bo[buf].filetype
+
+          -- Skip special buffers
+          if ft == '' or vim.bo[buf].buftype ~= '' then
+            return
+          end
+
+          -- Handle compound filetypes (e.g., yaml.ansible -> yaml)
+          local lang = ft:match('^([^.]+)')
+
+          -- Try to start treesitter highlighting with explicit language
+          local ok = pcall(vim.treesitter.start, buf, lang)
+          if ok then
+            -- Enable treesitter-based indentation
+            vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+          end
+        end,
+      })
+
+      -- Also enable for current buffer on startup
+      vim.schedule(function()
+        local buf = vim.api.nvim_get_current_buf()
+        local ft = vim.bo[buf].filetype
+        local lang = ft:match('^([^.]+)')
+        pcall(vim.treesitter.start, buf, lang ~= '' and lang or nil)
+      end)
+    end,
   },
 
-  -- Treesitter context
+  -- Treesitter context (shows current function/class at top)
   {
     'nvim-treesitter/nvim-treesitter-context',
     event = 'BufReadPost',
-    dependencies = { 'nvim-treesitter/nvim-treesitter' },
     opts = {
       enable = true,
       max_lines = 3,
-      min_window_height = 10,
-      line_numbers = true,
-      multiline_threshold = 1,
-      trim_scope = 'outer',
       mode = 'cursor',
     },
   },

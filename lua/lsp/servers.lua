@@ -2,6 +2,11 @@
 -- Each key is a server name, value is the configuration
 
 return {
+  -- Docker Compose LSP for validation and hover docs
+  docker_compose_language_service = {
+    filetypes = { 'yaml.docker-compose' },
+  },
+
   lua_ls = {
     settings = {
       Lua = {
@@ -69,6 +74,4 @@ return {
   jinja_lsp = {
     filetypes = { 'jinja', 'j2' },
   },
-
-  ansiblels = {},
 }
